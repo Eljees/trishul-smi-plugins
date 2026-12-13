@@ -4,9 +4,16 @@
 
 **Generate Python MIB modules for existing PySNMP integrations with [trishul-smi](https://github.com/tosumitdhaka/trishul-smi).**
 
-Python 3.10+ · trishul-smi 0.5+ · [MIT](LICENSE)
+[![Install from source](https://img.shields.io/badge/install-source-E8792A?style=flat)](#install-from-source)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat)](plugins/pysnmp/pyproject.toml)
+[![trishul-smi 0.5+](https://img.shields.io/badge/trishul--smi-0.5%2B-2563EB?style=flat)](plugins/pysnmp/pyproject.toml)
+[![License: MIT](https://img.shields.io/github/license/tosumitdhaka/trishul-smi-plugins?style=flat&color=16A34A)](LICENSE)
 
-[Install](#install-from-source) · [Plugin index](#plugin-index) · [Known limitations](plugins/pysnmp/README.md#known-limitations) · [For plugin authors](#for-plugin-authors)
+[![GitHub Stars](https://img.shields.io/github/stars/tosumitdhaka/trishul-smi-plugins?style=flat&logo=github&color=F59E0B)](https://github.com/tosumitdhaka/trishul-smi-plugins/stargazers)
+
+**[1 PySNMP formatter](#plugin-index)** · **.py output** · legacy v0.4.10 generator behavior
+
+[Install](#install-from-source) · [Compile](#compile-a-mib) · [Known limitations](plugins/pysnmp/README.md#known-limitations) · [For authors](#for-plugin-authors)
 
 <sub>Part of the <a href="https://www.trishul-dev.com/">Trishul Ecosystem</a></sub>
 
