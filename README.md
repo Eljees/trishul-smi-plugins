@@ -2,75 +2,101 @@
 
 # trishul-smi-plugins
 
-**Community output-formatter plugin distributions for the `trishul-smi` async SNMP MIB compiler.**
+**Generate Python MIB modules for existing PySNMP integrations with [trishul-smi](https://github.com/tosumitdhaka/trishul-smi).**
 
-[![for trishul-smi](https://img.shields.io/badge/for-trishul--smi%200.5%2B-2563EB?style=flat)](https://github.com/tosumitdhaka/trishul-smi)
-[![entry point](https://img.shields.io/badge/entry--point-trishul__smi.formatters-0EA5E9?style=flat)](https://github.com/tosumitdhaka/trishul-smi)
-[![License: MIT](https://img.shields.io/github/license/tosumitdhaka/trishul-smi-plugins?style=flat&color=16A34A)](LICENSE)
-[![GitHub Stars](https://img.shields.io/github/stars/tosumitdhaka/trishul-smi-plugins?style=flat&logo=github&color=F59E0B)](https://github.com/tosumitdhaka/trishul-smi-plugins/stargazers)
+Python 3.10+ · trishul-smi 0.5+ · [MIT](LICENSE)
 
-[Plugin Index](#plugin-index) · [Why Separate Distributions](#why-one-distribution-per-plugin) · [Registry Contract](#registry-behavior-contract-summary) · [Layout](#layout) · [Development](#development) · [trishul-smi](https://github.com/tosumitdhaka/trishul-smi)
+[Install](#install-from-source) · [Plugin index](#plugin-index) · [Known limitations](plugins/pysnmp/README.md#known-limitations) · [For plugin authors](#for-plugin-authors)
 
-<sub>Part of the <a href="https://www.trishul-dev.com">Trishul Ecosystem</a></sub>
+<sub>Part of the <a href="https://www.trishul-dev.com/">Trishul Ecosystem</a></sub>
 
 </div>
 
-Community plugin distributions for [trishul-smi](https://github.com/tosumitdhaka/trishul-smi),
-the async SNMP MIB compiler. trishul-smi v0.5.0 introduced a plugin system:
-third-party packages register output formatters under the
-`trishul_smi.formatters` entry-point group, and any installed plugin's format
-name becomes usable with `trishul-smi compile -f <name>`.
+The `pysnmp` formatter restores the `.py` output removed in trishul-smi v0.5.0.
+Install it if your application loads MIBs through PySNMP’s `MibBuilder`.
+If you only need JSON, the compiler already provides it.
+
+> **Compatibility only.** The formatter preserves v0.4.10 behavior, including
+> [known limitations](plugins/pysnmp/README.md#known-limitations) that can
+> produce invalid Python. For new production workflows, prefer
+> [PySMI](https://github.com/lextudio/pysmi).
+
+## Install from source
+
+Use an activated Python 3.10+ virtual environment. The plugin is not published
+on PyPI. Install it from this repository to pull in `trishul-smi>=0.5.0`
+and `Jinja2>=3.1` automatically.
+
+```sh
+git clone https://github.com/tosumitdhaka/trishul-smi-plugins.git
+cd trishul-smi-plugins
+python -m pip install ./plugins/pysnmp
+trishul-smi compile --list-formats
+```
+
+Look for `pysnmp (plugin)` in the output. No configuration is required.
+
+## Compile a MIB
+
+Try a self-contained example in a fresh checkout (POSIX shell). This
+creates a small local MIB and compiles it without contacting a device.
+
+```sh
+mkdir -p mibs
+printf '%s\n' 'DOCS-MIB DEFINITIONS ::= BEGIN' 'docs OBJECT IDENTIFIER ::= { iso 3 }' 'END' > mibs/DOCS-MIB.mib
+trishul-smi compile DOCS-MIB --mib-dir ./mibs -f pysnmp -o ./out
+```
+
+Look for `./out/DOCS-MIB.py`. Generated modules are intended for PySNMP’s
+`MibBuilder`, not for use as standalone scripts. To compile a real MIB,
+put it and its imports in `./mibs` and replace `DOCS-MIB` with its module name.
 
 ## Plugin index
 
-| Plugin | Distribution | Format name | Description |
-|--------|--------------|-------------|-------------|
-| [pysnmp](plugins/pysnmp/README.md) | `trishul-smi-pysnmp` | `pysnmp` | pysnmp `.py` output (frozen v0.4.10 behavior; community artifact) |
+| Plugin | Python package | CLI option | Maintenance |
+|--------|----------------|------------|-------------|
+| [PySNMP](plugins/pysnmp/README.md) | `trishul-smi-pysnmp` | `-f pysnmp` | Formatter protocol compatibility only |
 
-## Why one distribution per plugin
+## For plugin authors
 
-Each plugin is its own PyPI distribution. That is deliberate:
+Each plugin is packaged independently so its dependencies and version can
+change without a compiler release. Installing Jinja2 for this formatter
+does not make it a dependency of the compiler.
 
-- **Dependency isolation** — one plugin's dependencies (e.g. jinja2) never
-  burden another. Installing `trishul-smi-pysnmp` pulls in `jinja2`; a plugin
-  with no deps pulls in none.
-- **Opt-in extras, zero warnings** — the registry's broken-plugin skip means an
-  uninstalled plugin is simply never seen. Installing nothing extra produces no
-  warnings; installing a plugin that fails to import or lacks the formatter
-  surface is skipped with a logged warning instead of aborting a compile.
-- **Independent versioning** — a plugin can release a fix without forcing a
-  trishul-smi release, and trishul-smi never hard-codes plugin versions.
+### Registry behavior
 
-## Registry behavior (contract summary)
+Register the formatter class under the `trishul_smi.formatters` entry-point
+group in the plugin’s [pyproject.toml](plugins/pysnmp/pyproject.toml).
+The entry-point name becomes the value for `trishul-smi compile -f`.
 
-See `trishul_smi.output.registry` in trishul-smi for the authoritative rules:
+- Implement `FormatterProtocol`: a class that takes no required constructor
+  arguments, exposes `FILE_SUFFIX`, and returns `str` or `bytes` from
+  `format(module)`.
+- Built-ins take precedence. A plugin cannot override `json`.
+- `available_formats()` lists built-ins first, then plugins. Discovery skips
+  formatters that fail to import or lack the required interface and logs a warning.
 
-- Resolution checks built-ins first — a plugin can never shadow `json`.
-- Format names: `available_formats()` lists built-ins then plugins; unknown
-  names raise `ValueError` listing every available format, marking each as
-  built-in or plugin.
-- Plugin formatter classes are instantiated with **no arguments** and must
-  conform to `FormatterProtocol` (`FILE_SUFFIX` attribute + `format(module)`
-  method returning `str` or `bytes`).
+### Layout
 
-## Layout
-
-```
+```text
 plugins/
   <plugin>/
-    pyproject.toml      # its own distribution; entry point under trishul_smi.formatters
-    README.md           # install/usage + known gaps
-    src/                # src layout
-    tests/
+    pyproject.toml      # dependencies and formatter entry point
+    README.md           # installation, usage and limitations
+    src/                # implementation
+    tests/              # formatter and registry tests
 ```
 
-## Development
+### Development
 
-Each plugin carries its own test suite and is verified against the *released*
-trishul-smi from PyPI (a fresh venv, `pip install trishul-smi==<latest>`, then
-`pip install -e plugins/<plugin>`) so plugin authors never depend on a local
-trishul-smi checkout.
+From the repository root in a fresh virtual environment, test against the
+released [trishul-smi compiler](https://pypi.org/project/trishul-smi/):
+
+```sh
+python -m pip install -e "./plugins/pysnmp[dev]"
+python -m pytest -q plugins/pysnmp/tests
+```
 
 ## License
 
-MIT — see `LICENSE`.
+[MIT](LICENSE).
