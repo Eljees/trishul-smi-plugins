@@ -40,7 +40,7 @@ flowchart LR
 
 | Plugin | Package | CLI Format | Output | Dependencies | Maintenance Policy |
 |--------|---------|------------|--------|--------------|--------------------|
-| [PySNMP Formatter](plugins/pysnmp/README.md) | `trishul-smi-pysnmp` (`v0.1.0`) | `-f pysnmp` | `.py` (`MibBuilder` module) | `trishul-smi>=0.5.0`, `jinja2>=3.1` | Compatibility-only (`FormatterProtocol` parity) |
+| [PySNMP Formatter](plugins/pysnmp/README.md) | `trishul-smi-pysnmp` (v0.1.0) | `-f pysnmp` | `.py` (`MibBuilder` module) | `trishul-smi>=0.5.0`, `jinja2>=3.1` | Compatibility-only (`FormatterProtocol` parity) |
 
 ### What `trishul-smi-pysnmp` Generates
 
@@ -105,13 +105,13 @@ Measured on **`trishul-smi-pysnmp` v0.1.0** with **`trishul-smi` v0.6.1** (Pytho
 
 - **Entry-point discovery (`discover_plugins()`):** **0.63 ms** median (50 runs).
 
-| Synthetic SMIv2 Module | `pysnmp` (default) | `pysnmp` (`no_texts=True`) | Built-in `json` | Output Size (default → `no_texts`) |
-|------------------------|--------------------|----------------------------|-----------------|------------------------------------|
-| **Small** (10 objects, 1 table, 1 TC, 1 notif) | **0.08 ms** (132k objs/s) | **0.06 ms** (164k objs/s) | 0.06 ms (162k objs/s) | 6.3 KiB → 4.5 KiB (**-28.6%**) |
-| **Medium** (100 objects, 5 tables, 10 TCs, 5 notifs) | **0.55 ms** (181k objs/s) | **0.39 ms** (258k objs/s) | 0.55 ms (183k objs/s) | 39.4 KiB → 22.7 KiB (**-42.4%**) |
-| **Large** (500 objects, 20 tables, 25 TCs, 20 notifs) | **2.05 ms** (243k objs/s) | **1.56 ms** (320k objs/s) | 2.28 ms (219k objs/s) | 178.0 KiB → 97.4 KiB (**-45.3%**) |
+| Synthetic SMIv2 Module | pysnmp (Default) | pysnmp (`no_texts`) | Built-in `json` | Throughput (Default) | Size Delta (`no_texts`) |
+|---|---:|---:|---:|---:|---:|
+| Small (10 objects, 1 table, 1 TC) | **0.08 ms** | 0.06 ms | 0.06 ms | 132k objs/s | **−28.6%** |
+| Medium (100 objects, 5 tables, 10 TCs) | **0.55 ms** | 0.39 ms | 0.55 ms | 181k objs/s | **−42.4%** |
+| Large (500 objects, 20 tables, 25 TCs) | **2.05 ms** | 1.56 ms | 2.28 ms | 243k objs/s | **−45.3%** |
 
-<sub>Methodology: In-memory `MibModule` fixtures (scalars, indexed tables/rows/columns, constrained TCs, notifications) warmed up for 5 iterations, then timed with `time.perf_counter()` across 200 (Small), 100 (Medium), and 40 (Large) runs; medians reported.</sub>
+<sub>Methodology: In-memory `MibModule` fixtures (scalars, indexed tables/rows/columns, constrained TCs, and 1 / 5 / 20 notifications) warmed up for 5 iterations, then timed with `time.perf_counter()` across 200 (Small), 100 (Medium), and 40 (Large) runs; medians reported. Output sizes (default → `no_texts=True`): 6.3 → 4.5 KiB (Small), 39.4 → 22.7 KiB (Medium), 178.0 → 97.4 KiB (Large); `no_texts=True` throughput: 164k / 258k / 320k objs/s.</sub>
 
 ## Authoring Plugins
 
