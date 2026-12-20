@@ -151,6 +151,7 @@ class TestNoneGuardsAndExportFiltering:
         src = PysnmpFormatter().format(m)
         ast.parse(src)
         assert _pysnmp_syntax_class(None) == "OctetString"
+        _exec_in_mib_builder(src)
 
     def test_none_base_type_does_not_crash(self):
         tc = MibType(name="WeirdTC", base_type=None)
@@ -158,6 +159,46 @@ class TestNoneGuardsAndExportFiltering:
         src = PysnmpFormatter().format(m)
         ast.parse(src)
         assert "class WeirdTC(TextualConvention, OctetString):" in src
+        _exec_in_mib_builder(src)
+
+    def test_table_and_row_do_not_emit_type_wrappers(self):
+        row_type = MibType(name="DemoEntry", base_type="SEQUENCE")
+        table = MibObject(
+            name="demoTable",
+            oid="1.3.6.1.4.1.99999.10",
+            oid_path=[1, 3, 6, 1, 4, 1, 99999, 10],
+            object_type="OBJECT-TYPE",
+            syntax="SEQUENCE OF DemoEntry",
+            constraints={"kind": "range", "data": [[1, 5]]},
+        )
+        row = MibObject(
+            name="demoEntry",
+            oid="1.3.6.1.4.1.99999.10.1",
+            oid_path=[1, 3, 6, 1, 4, 1, 99999, 10, 1],
+            object_type="OBJECT-TYPE",
+            syntax="DemoEntry",
+            index=["demoIndex"],
+            constraints={"kind": "range", "data": [[1, 5]]},
+        )
+        col = MibObject(
+            name="demoIndex",
+            oid="1.3.6.1.4.1.99999.10.1.1",
+            oid_path=[1, 3, 6, 1, 4, 1, 99999, 10, 1, 1],
+            object_type="OBJECT-TYPE",
+            syntax="Integer32",
+            constraints={"kind": "range", "data": [[1, 100]]},
+        )
+        m = MibModule(
+            name="TABLE-MIB",
+            language="SMIv2",
+            types={"DemoEntry": row_type},
+            objects={"demoTable": table, "demoEntry": row, "demoIndex": col},
+        )
+        src = PysnmpFormatter().format(m)
+        assert "class _demoTable_Type" not in src
+        assert "class _demoEntry_Type" not in src
+        assert "class _demoIndex_Type" in src
+        _exec_in_mib_builder(src)
 
     def test_trap_type_not_exported_without_definition(self):
         trap = MibObject(
@@ -243,6 +284,19 @@ class TestConstraintsAndTypeMappings:
             "NamedValues(('up', 1), ('down', 2))"
         )
 
+    def test_empty_enum_returns_empty_string(self):
+        assert _tc_subtypespec({"kind": "enum", "data": []}) == ""
+        assert _tc_subtypespec({"kind": "enum", "data": [("only_one",)]}) == ""
+        tc = MibType(
+            name="EmptyEnumTC",
+            base_type="INTEGER",
+            constraints={"kind": "enum", "data": []},
+        )
+        m = MibModule(name="EMPTY-ENUM-MIB", language="SMIv2", types={"EmptyEnumTC": tc})
+        src = PysnmpFormatter().format(m)
+        assert "SingleValueConstraint()" not in src
+        _exec_in_mib_builder(src)
+
     def test_type_aware_min_max_bounds(self):
         assert _bound_str("MIN", "Integer32") == "-2147483648"
         assert _bound_str("MAX", "Integer32") == "2147483647"
@@ -254,6 +308,23 @@ class TestConstraintsAndTypeMappings:
         assert _tc_subtypespec({"kind": "range", "data": [["MIN", "MAX"]]}, "Integer32") == (
             "ValueRangeConstraint(-2147483648, 2147483647)"
         )
+        tcs = {
+            "SignedRange": MibType(
+                name="SignedRange",
+                base_type="Integer32",
+                constraints={"kind": "range", "data": [["MIN", "MAX"]]},
+            ),
+            "Counter64Range": MibType(
+                name="Counter64Range",
+                base_type="Counter64",
+                constraints={"kind": "range", "data": [["MIN", "MAX"]]},
+            ),
+        }
+        m = MibModule(name="BOUNDS-MIB", language="SMIv2", types=tcs)
+        src = PysnmpFormatter().format(m)
+        assert "ValueRangeConstraint(-2147483648, 2147483647)" in src
+        assert "ValueRangeConstraint(0, 18446744073709551615)" in src
+        _exec_in_mib_builder(src)
 
     def test_opaque_tc_inherits_opaque(self):
         assert _pysnmp_syntax_class("Opaque") == "Opaque"

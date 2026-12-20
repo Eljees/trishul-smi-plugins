@@ -416,6 +416,8 @@ def _tc_subtypespec(constraints: dict[str, Any], base_type: str | None = None) -
         return _range_expr(data, "ValueRangeConstraint", base_type)
     if kind == "enum":
         values = [str(item[1]) for item in data if isinstance(item, (list, tuple)) and len(item) >= 2]
+        if not values:
+            return ""
         return f"SingleValueConstraint({', '.join(values)})"
     if kind == "bits":
         return ""
@@ -489,8 +491,6 @@ def _make_env() -> Environment:
     env.filters["pysnmp_class_for_type"] = _pysnmp_class_for_type
     env.filters["pysnmp_syntax"] = _pysnmp_syntax
     env.filters["map_pysnmp_assign"] = _map_pysnmp_assign
-    env.filters["pysnmp_syntax_class"] = _pysnmp_syntax_class
-    env.filters["tc_subtypespec"] = _tc_subtypespec
     env.filters["member_module"] = _member_module
     return env
 
@@ -549,7 +549,7 @@ class PysnmpFormatter:
             else:
                 cls = "MibScalar"
             objects_with_class.append((name, py_name, obj, cls))
-            if obj.constraints:
+            if obj.constraints and cls not in ("MibTable", "MibTableRow"):
                 syntax_cls = _pysnmp_syntax_class(obj.syntax)
                 subtypespec = _tc_subtypespec(obj.constraints, obj.syntax)
                 named_values = _tc_named_values(obj.constraints)

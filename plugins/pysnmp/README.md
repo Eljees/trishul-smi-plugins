@@ -4,10 +4,11 @@ Generate PySNMP `.py` modules with [trishul-smi](https://github.com/tosumitdhaka
 This [community plugin](../../README.md) restores the output format removed
 from the compiler in v0.5.0.
 
-> **Compatibility only.** The generator is frozen at trishul-smi v0.4.10
-> behavior. Maintenance is limited to `FormatterProtocol` compatibility.
-> Review the [known limitations](#known-limitations) before using generated
-> files. For production PySNMP output, prefer [PySMI](https://github.com/lextudio/pysmi).
+> **Compatibility only.** Core output layout remains frozen at trishul-smi
+> v0.4.10 conventions, with targeted PySNMP 7.1.32 compatibility fixes
+> (`#5`–`#12`) and formatter optimizations (`#13`–`#14`). Review the
+> [known limitations](#known-limitations) before using generated files. For
+> production PySNMP output, prefer [PySMI](https://github.com/lextudio/pysmi).
 
 ## Install from source
 
@@ -98,7 +99,7 @@ without an `SNMPv2-SMI` symbol table (`PySmiSemanticError: no module "SNMPv2-SMI
 
 | Workload | Baseline (A) | Post-change (B) | Speedup |
 | --- | ---: | ---: | ---: |
-| 1,000x instantiate + format (small MIB) | 17846.5 ms | **114.6 ms** | **155.73x** |
+| 1,000x instantiate + format (small MIB) | 17,846.5 ms | **114.6 ms** | **155.73x** |
 | format (1,000 objects, wall time) | 10.82 ms | **11.09 ms** | **0.98x** |
 | format (5,000 objects, wall time) | 39.18 ms | **26.99 ms** | **1.45x** |
 | _oid_tuple (100,000 x 12-arc OIDs) | 143.6 ms | **154.1 ms** | **0.93x** |

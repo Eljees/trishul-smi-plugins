@@ -30,7 +30,7 @@ venv, not a local checkout:
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install trishul-smi==0.5.0
+.venv/bin/pip install "trishul-smi>=0.5.0"  # tested against latest PyPI release (0.6.1)
 .venv/bin/pip install -e plugins/<plugin>
 .venv/bin/pytest plugins/<plugin>/tests
 ```
