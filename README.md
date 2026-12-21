@@ -13,7 +13,7 @@
 [![trishul-smi on PyPI](https://img.shields.io/pypi/v/trishul-smi?style=flat&label=trishul-smi%20PyPI&color=E8792A)](https://pypi.org/project/trishul-smi/)
 [![GitHub Stars](https://img.shields.io/github/stars/tosumitdhaka/trishul-smi-plugins?style=flat&logo=github&color=F59E0B)](https://github.com/tosumitdhaka/trishul-smi-plugins/stargazers)
 
-**Zero-Config Entry-Point Discovery** · **56/56 Passing Tests** · **0.55 ms / 100 Objects** · **Isolated Per-Plugin Packaging**
+**Zero-Config Entry-Point Discovery** · **77/77 Passing Tests** · **0.55 ms / 100 Objects** · **Isolated Per-Plugin Packaging**
 
 [Architecture](#architecture) · [Plugin Catalog](#plugin-catalog) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [Authoring Plugins](#authoring-plugins) · [Support](#commercial-support--consulting)
 
@@ -46,10 +46,10 @@ flowchart LR
 
 - **Complete SMIv1 & SMIv2 classification:** Emits `MibTable`, `MibTableRow`, `MibTableColumn`, `MibScalar`, `ModuleIdentity`, `ObjectIdentity`, `MibIdentifier`, `ObjectGroup`, `NotificationGroup`, `ModuleCompliance`, and `AgentCapabilities` with automatic `SNMPv2-CONF` symbol remapping.
 - **Tables, indexes, and notifications:** Generates `setIndexNames(...)`, `AUGMENTS` (`getIndexNames()`), and `NotificationType` `setObjects(...)` with cross-module import resolution.
-- **Textual conventions & constraints:** Emits `TextualConvention` subclasses (`displayHint`, `status`, `description`) and inline constrained `OBJECT-TYPE` wrappers using `ValueSizeConstraint`, `ValueRangeConstraint`, `SingleValueConstraint`, and `ConstraintsUnion` (including `MIN`/`MAX` bounds).
+- **Textual conventions & constraints:** Emits `TextualConvention` subclasses (`displayHint`, `status`, `description`, including `Opaque` TC mapping) and inline constrained `OBJECT-TYPE` wrappers using `ValueSizeConstraint`, `ValueRangeConstraint`, `SingleValueConstraint`, and `ConstraintsUnion` with type-aware `MIN`/`MAX` bounds, plus `NamedValues` from `ASN1-ENUMERATION` for `enum` and `bits` constraints.
 - **Lean output & single export:** Supports `PysnmpFormatter(no_texts=True)` via Python API to omit descriptions, organization, and revisions (28–45% smaller `.py` output) and emits one consolidated `mibBuilder.exportSymbols(...)` block.
 
-> **Compatibility notice:** `trishul-smi-pysnmp` preserves the frozen v0.4.10 generator behavior for legacy PySNMP `MibBuilder` integrations, including [known limitations](plugins/pysnmp/README.md#known-limitations) (unescaped `"""`/backslashes in descriptions and Python keyword collisions in `_pyid`). For new production PySNMP pipelines, prefer [PySMI](https://github.com/lextudio/pysmi).
+> **Compatibility notice:** `trishul-smi-pysnmp` keeps the core v0.4.10 output layout frozen for legacy PySNMP `MibBuilder` integrations, with targeted PySNMP 7.1.32 compatibility fixes (`#5`–`#12`) and formatter optimizations (`#13`–`#14`; see [PR benchmark comparison](plugins/pysnmp/README.md#benchmarks)). Review the [known limitations](plugins/pysnmp/README.md#known-limitations) (unescaped `"""`/backslashes in descriptions and Python keyword collisions in `_pyid`). For new production PySNMP pipelines, prefer [PySMI](https://github.com/lextudio/pysmi).
 
 ## Quickstart
 

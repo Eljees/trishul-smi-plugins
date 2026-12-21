@@ -25,6 +25,7 @@ Known gaps (frozen v0.4.10 behavior):
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from jinja2 import BaseLoader, Environment
@@ -83,30 +84,41 @@ if 'mibBuilder' not in globals():
 # Mirrors what pysmi-compiled MIBs unconditionally import so that
 # NotificationType, TextualConvention, etc. never raise NameError when
 # pysnmp loads this module, even if the source MIB omits their imports.
-( ModuleIdentity, ObjectType, NotificationType,
+( ModuleIdentity, NotificationType,
   MibScalar, MibTable, MibTableRow, MibTableColumn,
-  MibIdentifier, ObjectIdentity, Integer32, OctetString,
+  MibIdentifier, ObjectIdentity, Integer32,
   IpAddress, Counter32, Counter64, Gauge32, Unsigned32,
   TimeTicks, Opaque, Bits, ) = mibBuilder.importSymbols(
     'SNMPv2-SMI',
-    'ModuleIdentity', 'ObjectType', 'NotificationType',
+    'ModuleIdentity', 'NotificationType',
     'MibScalar', 'MibTable', 'MibTableRow', 'MibTableColumn',
-    'MibIdentifier', 'ObjectIdentity', 'Integer32', 'OctetString',
+    'MibIdentifier', 'ObjectIdentity', 'Integer32',
     'IpAddress', 'Counter32', 'Counter64', 'Gauge32', 'Unsigned32',
     'TimeTicks', 'Opaque', 'Bits',
 )
 ( TextualConvention, ) = mibBuilder.importSymbols(
     'SNMPv2-TC', 'TextualConvention',
 )
+( ObjectGroup, NotificationGroup, ModuleCompliance,
+  AgentCapabilities, ) = mibBuilder.importSymbols(
+    'SNMPv2-CONF',
+    'ObjectGroup', 'NotificationGroup', 'ModuleCompliance',
+    'AgentCapabilities',
+)
 # ObjectIdentifier is the ASN.1 OID value type (SYNTAX OBJECT IDENTIFIER).
 # It lives in the 'ASN1' module — distinct from MibIdentifier (SNMPv2-SMI)
 # which is used for OID *nodes* in the MIB tree, not SYNTAX value types.
-( ObjectIdentifier, ) = mibBuilder.importSymbols('ASN1', 'ObjectIdentifier')
+( ObjectIdentifier, OctetString, ) = mibBuilder.importSymbols(
+    'ASN1', 'ObjectIdentifier', 'OctetString',
+)
 ( ValueSizeConstraint, ValueRangeConstraint, SingleValueConstraint,
   ConstraintsUnion, ) = mibBuilder.importSymbols(
     'ASN1-REFINEMENT',
     'ValueSizeConstraint', 'ValueRangeConstraint', 'SingleValueConstraint',
     'ConstraintsUnion',
+)
+( NamedValues, ) = mibBuilder.importSymbols(
+    'ASN1-ENUMERATION', 'NamedValues',
 )
 
 # --- MIB-specific imports ----------------------------------------------
@@ -115,60 +127,60 @@ if 'mibBuilder' not in globals():
 {% endfor %}
 
 # --- MODULE-IDENTITY / OBJECT-IDENTITY / MIB STRUCTURE ---------------
-{% for name, obj in module.objects.items() if obj.object_type in (
-       'MODULE-IDENTITY', 'OBJECT-IDENTITY', 'OBJECT IDENTIFIER',
-       'OBJECT-GROUP', 'NOTIFICATION-GROUP', 'MODULE-COMPLIANCE', 'AGENT-CAPABILITIES') %}
-{{ name | pyid }} = {{ obj.object_type | pysnmp_class_for_type }}(
+{% for name, py_name, obj in structure_objects %}
+{{ py_name }} = {{ obj.object_type | pysnmp_class_for_type }}(
     {{ obj.oid_path | oid_tuple }}
 )
-{% if not no_texts and obj.status %}if mibBuilder.loadTexts: {{ name | pyid }}.setStatus('{{ obj.status }}')
+{% if not no_texts and obj.status %}if mibBuilder.loadTexts: {{ py_name }}.setStatus({{ obj.status | py_str }})
 {% endif %}
-{% if not no_texts and obj.description %}if mibBuilder.loadTexts: {{ name | pyid }}.setDescription(
+{% if not no_texts and obj.description %}if mibBuilder.loadTexts: {{ py_name }}.setDescription(
     \"\"\"{{ obj.description | indent(4) }}\"\"\"
 )
 {% endif %}
-{% if not no_texts and obj.object_type == 'MODULE-IDENTITY' and module.organization %}if mibBuilder.loadTexts: {{ name | pyid }}.setOrganization(
+{% if not no_texts and obj.object_type == 'MODULE-IDENTITY' and module.organization %}if mibBuilder.loadTexts: {{ py_name }}.setOrganization(
     \"\"\"{{ module.organization | indent(4) }}\"\"\"
 )
 {% endif %}
-{% if not no_texts and obj.object_type == 'MODULE-IDENTITY' and module.revisions %}if mibBuilder.loadTexts: {{ name | pyid }}.setRevisions(
-    ({% for r in module.revisions %}'{{ r.date }}', {% endfor %})
+{% if not no_texts and obj.object_type == 'MODULE-IDENTITY' and module.revisions %}if mibBuilder.loadTexts: {{ py_name }}.setRevisions(
+    ({% for r in module.revisions %}{{ r.date | py_str }}, {% endfor %})
 )
 {% endif %}
 {% endfor %}
 
 # --- OBJECT-TYPE syntax wrappers (constrained inline types) -----------
-{% for name, obj, cls in objects_with_class if obj.constraints %}
-class _{{ name | pyid }}_Type({{ obj.syntax | pysnmp_syntax_class }}):
-    subtypeSpec = {{ obj.syntax | pysnmp_syntax_class }}.subtypeSpec
+{% for py_name, obj, syntax_cls, subtypespec, named_values in constrained_objects %}
+class _{{ py_name }}_Type({{ syntax_cls }}):
+{% if subtypespec %}    subtypeSpec = {{ syntax_cls }}.subtypeSpec
     subtypeSpec += ConstraintsUnion(
-        {{ obj.constraints | tc_subtypespec }},
+        {{ subtypespec }},
     )
-
-_{{ name | pyid }}_Type.__name__ = "{{ obj.syntax }}"
+{% endif %}{% if named_values %}    namedValues = {{ named_values }}
+{% endif %}{% if not subtypespec and not named_values %}    pass
+{% endif %}
+_{{ py_name }}_Type.__name__ = {{ (obj.syntax or '') | py_dquote }}
 {% endfor %}
 
 # --- OBJECT-TYPE ------------------------------------------------------
-{% for name, obj, cls in objects_with_class %}
-{% if cls in ('MibTable', 'MibTableRow') %}{{ name | pyid }} = {{ cls }}(
+{% for name, py_name, obj, cls in objects_with_class %}
+{% if cls in ('MibTable', 'MibTableRow') %}{{ py_name }} = {{ cls }}(
     {{ obj.oid_path | oid_tuple }}
-).setMaxAccess('{{ obj.max_access or 'read-only' }}'){% else %}{{ name | pyid }} = {{ cls }}(
+).setMaxAccess({{ (obj.max_access or 'read-only') | py_str }}){% else %}{{ py_name }} = {{ cls }}(
     {{ obj.oid_path | oid_tuple }},
-    {% if obj.constraints %}_{{ name | pyid }}_Type(){% else %}{{ obj.syntax | pysnmp_syntax }}{% endif %}
-).setMaxAccess('{{ obj.max_access or 'read-only' }}'){% endif %}
-{% if not no_texts and obj.status %}if mibBuilder.loadTexts: {{ name | pyid }}.setStatus('{{ obj.status }}')
+    {% if obj.constraints %}_{{ py_name }}_Type(){% else %}{{ obj.syntax | pysnmp_syntax }}{% endif %}
+).setMaxAccess({{ (obj.max_access or 'read-only') | py_str }}){% endif %}
+{% if not no_texts and obj.status %}if mibBuilder.loadTexts: {{ py_name }}.setStatus({{ obj.status | py_str }})
 {% endif %}
-{% if not no_texts and obj.description %}if mibBuilder.loadTexts: {{ name | pyid }}.setDescription(
+{% if not no_texts and obj.description %}if mibBuilder.loadTexts: {{ py_name }}.setDescription(
     \"\"\"{{ obj.description | indent(4) }}\"\"\"
 )
 {% endif %}
-{% if obj.index %}{{ name | pyid }}.setIndexNames(
+{% if obj.index %}{{ py_name }}.setIndexNames(
 {%- for idx in obj.index %}
-    (0, '{{ module.name }}', '{{ idx }}'),
+    (0, {{ module.name | py_str }}, {{ idx | py_str }}),
 {%- endfor %}
 )
 {% endif %}
-{% if obj.augments %}{{ name | pyid }}.setIndexNames(*{{ obj.augments | pyid }}.getIndexNames())
+{% if obj.augments %}{{ py_name }}.setIndexNames(*{{ obj.augments | pyid }}.getIndexNames())
 {% endif %}
 {% endfor %}
 
@@ -179,11 +191,11 @@ _{{ name | pyid }}_Type.__name__ = "{{ obj.syntax }}"
 )
 {% if notif.members %}{{ name | pyid }}.setObjects(
 {%- for m in notif.members %}
-    ('{{ m | member_module(module.name, name_to_mod) }}', '{{ m }}'),
+    ({{ m | member_module(module.name, name_to_mod) | py_str }}, {{ m | py_str }}),
 {%- endfor %}
 )
 {% endif %}
-{% if not no_texts and notif.status %}if mibBuilder.loadTexts: {{ name | pyid }}.setStatus('{{ notif.status }}')
+{% if not no_texts and notif.status %}if mibBuilder.loadTexts: {{ name | pyid }}.setStatus({{ notif.status | py_str }})
 {% endif %}
 {% if not no_texts and notif.description %}if mibBuilder.loadTexts: {{ name | pyid }}.setDescription(
     \"\"\"{{ notif.description | indent(4) }}\"\"\"
@@ -192,35 +204,37 @@ _{{ name | pyid }}_Type.__name__ = "{{ obj.syntax }}"
 {% endfor %}
 
 # --- TEXTUAL-CONVENTION -----------------------------------------------
-{% for name, tc in module.types.items() if not tc.base_type.upper().startswith('SEQUENCE') and not tc.base_type.upper().startswith('CHOICE') %}
-class {{ name }}(TextualConvention, {{ tc.base_type | pysnmp_syntax_class }}):
-{% if tc.display_hint %}    displayHint = "{{ tc.display_hint }}"
+{% for name, py_name, tc, syntax_cls, subtypespec, named_values in exported_tcs %}
+class {{ py_name }}(TextualConvention, {{ syntax_cls }}):
+{% if tc.display_hint %}    displayHint = {{ tc.display_hint | py_dquote }}
 {% endif %}
-{% if tc.status %}    status = '{{ tc.status }}'
+{% if tc.status %}    status = {{ tc.status | py_str }}
 {% endif %}
 {% if not no_texts and tc.description %}    if mibBuilder.loadTexts: description = \"\"\"{{ tc.description | indent(4) }}\"\"\"
 {% endif %}
-{% if tc.constraints %}    subtypeSpec = {{ tc.base_type | pysnmp_syntax_class }}.subtypeSpec
+{% if subtypespec %}    subtypeSpec = {{ syntax_cls }}.subtypeSpec
     subtypeSpec += ConstraintsUnion(
-        {{ tc.constraints | tc_subtypespec }},
+        {{ subtypespec }},
     )
 {% endif %}
-{% if not tc.display_hint and not tc.status and not tc.description and not tc.constraints %}    pass
+{% if named_values %}    namedValues = {{ named_values }}
+{% endif %}
+{% if not tc.display_hint and not tc.status and not (not no_texts and tc.description) and not subtypespec and not named_values %}    pass
 {% endif %}
 {% endfor %}
 
 # --- Export -----------------------------------------------------------
 mibBuilder.exportSymbols(
-    '{{ module.name }}',
+    {{ module.name | py_str }},
     **{
-{%- for name in module.objects %}
-        '{{ name }}': {{ name | pyid }},
+{%- for name, py_name in emitted_object_names %}
+        {{ name | py_str }}: {{ py_name }},
 {%- endfor %}
 {%- for name in module.notifications %}
-        '{{ name }}': {{ name | pyid }},
+        {{ name | py_str }}: {{ name | pyid }},
 {%- endfor %}
-{%- for name, tc in module.types.items() if not tc.base_type.upper().startswith('SEQUENCE') and not tc.base_type.upper().startswith('CHOICE') %}
-        '{{ name }}': {{ name }},
+{%- for name, py_name, tc, syntax_cls, subtypespec, named_values in exported_tcs %}
+        {{ name | py_str }}: {{ py_name }},
 {%- endfor %}
     }
 )
@@ -243,14 +257,35 @@ _PYSNMP_CLASS_FOR_TYPE = {
     "AGENT-CAPABILITIES": "AgentCapabilities",
 }
 
-# SMIv2-CONF symbols: MIB source name → pysnmp exported Python name.
-# pysnmp's SNMPv2-CONF exports class names, not the hyphenated macro keywords.
+# SMIv2-CONF / SNMPv2-TC symbols: MIB source name → pysnmp exported Python name.
+# pysnmp exports class names rather than hyphenated macro keywords.
 _SNMPV2_CONF_NAME_MAP: dict[str, str] = {
     "OBJECT-GROUP": "ObjectGroup",
     "NOTIFICATION-GROUP": "NotificationGroup",
     "MODULE-COMPLIANCE": "ModuleCompliance",
     "AGENT-CAPABILITIES": "AgentCapabilities",
 }
+
+_SNMPV2_TC_NAME_MAP: dict[str, str] = {
+    "TEXTUAL-CONVENTION": "TextualConvention",
+}
+
+_MODULE_NAME_MAPS: dict[str, dict[str, str]] = {
+    "SNMPv2-CONF": _SNMPV2_CONF_NAME_MAP,
+    "SNMPv2-TC": _SNMPV2_TC_NAME_MAP,
+}
+
+_STRUCTURE_OBJECT_TYPES = frozenset(
+    {
+        "MODULE-IDENTITY",
+        "OBJECT-IDENTITY",
+        "OBJECT IDENTIFIER",
+        "OBJECT-GROUP",
+        "NOTIFICATION-GROUP",
+        "MODULE-COMPLIANCE",
+        "AGENT-CAPABILITIES",
+    }
+)
 
 _PYSNMP_SYNTAX = {
     "INTEGER": "Integer32()",
@@ -275,10 +310,20 @@ def _pyid(name: str) -> str:
     return name.replace("-", "_")
 
 
+def _py_str(val: Any) -> str:
+    """Return a safely escaped Python string literal (single-quoted by default)."""
+    return repr(str(val))
+
+
+def _py_dquote(val: Any) -> str:
+    """Return a safely escaped double-quoted Python string literal."""
+    return json.dumps(str(val))
+
+
 def _oid_tuple(oid_path: list[int]) -> str:
     if not oid_path:
         return "()"
-    return "(" + ", ".join(str(n) for n in oid_path) + ",)"
+    return f"({', '.join(map(str, oid_path))},)"
 
 
 def _pysnmp_class_for_type(object_type: str) -> str:
@@ -311,16 +356,12 @@ def _map_pysnmp_assign(symbols: list[str], from_module: str) -> str:
     """Render: ( Sym1, Sym2, ) = mibBuilder.importSymbols('MOD', 'Sym1', 'Sym2')"""
     if not symbols:
         return ""
-    # SNMPv2-CONF is the only module where the SMI macro keyword names differ from
-    # what pysnmp actually exports (e.g. MIB source says OBJECT-GROUP, but pysnmp's
-    # SNMPv2-CONF exports ObjectGroup).  All other modules export exactly what the
-    # MIB source names in its IMPORTS clause, so _pyid (hyphen → underscore) is enough.
-    name_map = _SNMPV2_CONF_NAME_MAP if from_module == "SNMPv2-CONF" else {}
+    name_map = _MODULE_NAME_MAPS.get(from_module, {})
     py_names = [name_map.get(s, _pyid(s)) for s in symbols]
     export_names = [name_map.get(s, s) for s in symbols]
     sym_py = ", ".join(py_names)
-    sym_str = ", ".join(f"'{n}'" for n in export_names)
-    return f"( {sym_py}, ) = mibBuilder.importSymbols('{from_module}', {sym_str})"
+    sym_str = ", ".join(_py_str(n) for n in export_names)
+    return f"( {sym_py}, ) = mibBuilder.importSymbols({_py_str(from_module)}, {sym_str})"
 
 
 # Maps MIB base_type strings to the pysnmp class name used as a TC mixin.
@@ -335,14 +376,26 @@ _SYNTAX_TO_CLASS: dict[str, str] = {
     "Gauge32": "Gauge32",
     "Unsigned32": "Unsigned32",
     "TimeTicks": "TimeTicks",
-    "Opaque": "OctetString",
+    "Opaque": "Opaque",
     "BITS": "Bits",
     "NetworkAddress": "OctetString",
 }
 
+_TYPE_BOUNDS: dict[str, tuple[str, str]] = {
+    "INTEGER": ("-2147483648", "2147483647"),
+    "Integer32": ("-2147483648", "2147483647"),
+    "Unsigned32": ("0", "4294967295"),
+    "Gauge32": ("0", "4294967295"),
+    "Counter32": ("0", "4294967295"),
+    "TimeTicks": ("0", "4294967295"),
+    "Counter64": ("0", "18446744073709551615"),
+}
 
-def _pysnmp_syntax_class(base_type: str) -> str:
+
+def _pysnmp_syntax_class(base_type: str | None) -> str:
     """Map a MIB base_type to the pysnmp class used in a TC class definition."""
+    if not base_type:
+        return "OctetString"
     mapped = _SYNTAX_TO_CLASS.get(base_type)
     if mapped:
         return mapped
@@ -352,41 +405,70 @@ def _pysnmp_syntax_class(base_type: str) -> str:
     return safe
 
 
-def _tc_subtypespec(constraints: dict[str, Any]) -> str:
+def _tc_subtypespec(constraints: dict[str, Any], base_type: str | None = None) -> str:
     """Convert a constraints dict to a pysnmp subtypeSpec expression."""
     kind = constraints.get("kind", "")
     data = constraints.get("data", [])
 
     if kind == "size":
-        return _range_expr(data, "ValueSizeConstraint")
+        return _range_expr(data, "ValueSizeConstraint", base_type)
     if kind == "range":
-        return _range_expr(data, "ValueRangeConstraint")
-    if kind in ("enum", "bits"):
-        values = [str(item[1]) for item in data if isinstance(item, list)]
+        return _range_expr(data, "ValueRangeConstraint", base_type)
+    if kind == "enum":
+        values = [str(item[1]) for item in data if isinstance(item, (list, tuple)) and len(item) >= 2]
+        if not values:
+            return ""
         return f"SingleValueConstraint({', '.join(values)})"
+    if kind == "bits":
+        return ""
     if kind == "union":
-        parts = [_tc_subtypespec(m) for m in data]
-        return f"ConstraintsUnion({', '.join(parts)})"
+        parts = [p for m in data if (p := _tc_subtypespec(m, base_type))]
+        return f"ConstraintsUnion({', '.join(parts)})" if parts else ""
     return "ValueRangeConstraint(0, 2147483647)"
 
 
-def _range_expr(ranges: list[Any], constructor: str) -> str:
+def _tc_named_values(constraints: dict[str, Any]) -> str:
+    """Convert enum/bits constraints into a pysnmp NamedValues(...) expression."""
+    kind = constraints.get("kind", "")
+    if kind not in ("enum", "bits"):
+        return ""
+    data = constraints.get("data", [])
+    pairs = [
+        f"({_py_str(item[0])}, {item[1]})"
+        for item in data
+        if isinstance(item, (list, tuple)) and len(item) >= 2
+    ]
+    if not pairs:
+        return ""
+    return f"NamedValues({', '.join(pairs)})"
+
+
+def _range_expr(
+    ranges: list[Any], constructor: str, base_type: str | None = None
+) -> str:
     if not ranges:
         return f"{constructor}(0, 2147483647)"
     if len(ranges) == 1:
         pair = ranges[0]
-        lo = _bound_str(pair[0])
-        hi = _bound_str(pair[1])
+        lo = _bound_str(pair[0], base_type)
+        hi = _bound_str(pair[1], base_type)
         return f"{constructor}({lo}, {hi})"
-    parts = [f"{constructor}({_bound_str(r[0])}, {_bound_str(r[1])})" for r in ranges]
+    parts = [
+        f"{constructor}({_bound_str(r[0], base_type)}, {_bound_str(r[1], base_type)})"
+        for r in ranges
+    ]
     return f"ConstraintsUnion({', '.join(parts)})"
 
 
-def _bound_str(val: Any) -> str:
+def _bound_str(val: Any, base_type: str | None = None) -> str:
     if val == "MIN":
-        return "0"
+        return _TYPE_BOUNDS.get(base_type, ("0", "2147483647"))[0] if base_type else "0"
     if val == "MAX":
-        return "2147483647"
+        return (
+            _TYPE_BOUNDS.get(base_type, ("0", "2147483647"))[1]
+            if base_type
+            else "2147483647"
+        )
     return str(val)
 
 
@@ -403,14 +485,18 @@ def _member_module(member_name: str, this_module: str, name_to_mod: dict[str, st
 def _make_env() -> Environment:
     env = Environment(loader=BaseLoader(), keep_trailing_newline=True)
     env.filters["pyid"] = _pyid
+    env.filters["py_str"] = _py_str
+    env.filters["py_dquote"] = _py_dquote
     env.filters["oid_tuple"] = _oid_tuple
     env.filters["pysnmp_class_for_type"] = _pysnmp_class_for_type
     env.filters["pysnmp_syntax"] = _pysnmp_syntax
     env.filters["map_pysnmp_assign"] = _map_pysnmp_assign
-    env.filters["pysnmp_syntax_class"] = _pysnmp_syntax_class
-    env.filters["tc_subtypespec"] = _tc_subtypespec
     env.filters["member_module"] = _member_module
     return env
+
+
+_ENV = _make_env()
+_TEMPLATE_COMPILED = _ENV.from_string(_TEMPLATE)
 
 
 class PysnmpFormatter:
@@ -424,28 +510,82 @@ class PysnmpFormatter:
     FILE_SUFFIX = ".py"
 
     def __init__(self, no_texts: bool = False) -> None:
-        self._env = _make_env()
-        self._tmpl = self._env.from_string(_TEMPLATE)
+        self._env = _ENV
+        self._tmpl = _TEMPLATE_COMPILED
         self._no_texts = no_texts
 
     def format(self, module: MibModule) -> str:  # noqa: A003
-        # First pass: build MibTable / MibTableRow map keyed by absolute OID path.
-        oid_to_class: dict[tuple[int, ...], str] = {}
-        for obj in module.objects.values():
-            if obj.object_type == "OBJECT-TYPE" and obj.oid_path:
-                cls = _pysnmp_obj_class(obj, module)
-                oid_to_class[tuple(obj.oid_path)] = cls
+        # Single pass over module.objects to partition structure nodes,
+        # OBJECT-TYPE candidates, and MibTableRow OIDs.
+        structure_objects: list[tuple[str, str, MibObject]] = []
+        obj_type_candidates: list[tuple[str, str, MibObject, str | None, tuple[int, ...] | None]] = []
+        row_oids: set[tuple[int, ...]] = set()
+        emitted_object_names: list[tuple[str, str]] = []
 
-        # Second pass: full classification including MibTableColumn.
-        objects_with_class = [
-            (name, obj, _pysnmp_obj_class(obj, module, oid_to_class))
-            for name, obj in module.objects.items()
-            if obj.object_type == "OBJECT-TYPE"
-        ]
+        for name, obj in module.objects.items():
+            otype = obj.object_type
+            if otype in _STRUCTURE_OBJECT_TYPES:
+                py_name = _pyid(name)
+                structure_objects.append((name, py_name, obj))
+                emitted_object_names.append((name, py_name))
+            elif otype == "OBJECT-TYPE":
+                py_name = _pyid(name)
+                emitted_object_names.append((name, py_name))
+                oid_tuple = tuple(obj.oid_path) if obj.oid_path else None
+                cls = _pysnmp_obj_class(obj, module)
+                if cls == "MibTableRow" and oid_tuple is not None:
+                    row_oids.add(oid_tuple)
+                resolved_cls = cls if cls in ("MibTable", "MibTableRow") else None
+                obj_type_candidates.append((name, py_name, obj, resolved_cls, oid_tuple))
+
+        # Finalize OBJECT-TYPE classification and precompute constrained wrappers.
+        objects_with_class: list[tuple[str, str, MibObject, str]] = []
+        constrained_objects: list[tuple[str, MibObject, str, str, str]] = []
+        for name, py_name, obj, resolved_cls, oid_tuple in obj_type_candidates:
+            if resolved_cls is not None:
+                cls = resolved_cls
+            elif oid_tuple is not None and oid_tuple[:-1] in row_oids:
+                cls = "MibTableColumn"
+            else:
+                cls = "MibScalar"
+            objects_with_class.append((name, py_name, obj, cls))
+            if obj.constraints and cls not in ("MibTable", "MibTableRow"):
+                syntax_cls = _pysnmp_syntax_class(obj.syntax)
+                subtypespec = _tc_subtypespec(obj.constraints, obj.syntax)
+                named_values = _tc_named_values(obj.constraints)
+                constrained_objects.append(
+                    (py_name, obj, syntax_cls, subtypespec, named_values)
+                )
+
+        # Single pass over module.types to collect exported TEXTUAL-CONVENTIONs.
+        exported_tcs = []
+        for name, tc in module.types.items():
+            base_upper = (tc.base_type or "").upper()
+            if base_upper.startswith("SEQUENCE") or base_upper.startswith("CHOICE"):
+                continue
+            py_name = _pyid(name)
+            syntax_cls = _pysnmp_syntax_class(tc.base_type)
+            subtypespec = (
+                _tc_subtypespec(tc.constraints, tc.base_type) if tc.constraints else ""
+            )
+            named_values = _tc_named_values(tc.constraints) if tc.constraints else ""
+            exported_tcs.append(
+                (name, py_name, tc, syntax_cls, subtypespec, named_values)
+            )
+
+        name_to_mod = (
+            module.import_reverse_map()
+            if any(n.members for n in module.notifications.values())
+            else {}
+        )
 
         return self._tmpl.render(
             module=module,
+            structure_objects=structure_objects,
             objects_with_class=objects_with_class,
+            constrained_objects=constrained_objects,
+            exported_tcs=exported_tcs,
+            emitted_object_names=emitted_object_names,
             no_texts=self._no_texts,
-            name_to_mod=module.import_reverse_map(),
+            name_to_mod=name_to_mod,
         )
